@@ -1,0 +1,28 @@
+name: 不具合の報告
+description: 動かない、思ったとおりに進まない
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        このページは誰でも見られます。鍵、アカウントのID、`work/` や `log.jsonl` の中身は貼らないでください。
+        番人をすり抜けるなどの弱点は、ここに書かず `contact@co-r-e.com` に知らせてください。
+  - type: textarea
+    id: what
+    attributes:
+      label: 起きたこと
+      description: 期待していたことと、実際に起きたこと
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 起こし方
+      description: 実行したコマンドと、出た文
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 動かしているAIと、Node.jsの版
+      placeholder: 例）Claude Codeのクラウド定期タスク、Node.js 22.18

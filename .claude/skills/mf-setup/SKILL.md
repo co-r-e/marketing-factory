@@ -1,6 +1,7 @@
 ---
 name: mf-setup
 description: 商材や会社ごとの工場を立ち上げる。brand.md が空のとき、新しい商材に入れ替えるとき、他社への導入を手伝うときに使う。
+license: Apache-2.0
 ---
 
 # 導入

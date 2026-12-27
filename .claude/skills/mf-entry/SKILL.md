@@ -1,6 +1,7 @@
 ---
 name: mf-entry
 description: 投稿を見た人が最初に開くページを選び、自社サイトを直す。週に1回と、開いた人の割に登録が少ないときに使う。
+license: Apache-2.0
 ---
 
 # Web誘導

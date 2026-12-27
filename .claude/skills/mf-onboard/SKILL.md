@@ -1,6 +1,7 @@
 ---
 name: mf-onboard
 description: 登録したのに使い始めていない人を、最初の1回まで進める。登録が出始めたら毎日使う。
+license: Apache-2.0
 ---
 
 # 初回体験

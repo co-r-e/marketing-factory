@@ -1,6 +1,7 @@
 ---
 name: mf-measure
 description: 公開した投稿の数字を集める。1日1回使う。
+license: Apache-2.0
 ---
 
 # 計測

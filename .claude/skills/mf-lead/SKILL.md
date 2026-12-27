@@ -1,6 +1,7 @@
 ---
 name: mf-lead
 description: その日にいちばん効くことを決める工場長。1日の最初と、何から手を付けるか迷ったときに使う。
+license: Apache-2.0
 ---
 
 # 工場長

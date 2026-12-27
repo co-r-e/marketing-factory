@@ -1,3 +1,4 @@
+// Copyright 2026 CORe Inc.
 // SPDX-License-Identifier: Apache-2.0
 // 番人。人間が human.toml に書いた「停止」「お金の上限」「ブラウザ操作の禁止先」だけを守る。
 // ほかは止めず、外に向けた操作を log.jsonl に残す。Claude Code では、道具を使う直前に自動で呼ばれる。

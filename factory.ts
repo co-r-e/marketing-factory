@@ -1,3 +1,4 @@
+// Copyright 2026 CORe Inc.
 // SPDX-License-Identifier: Apache-2.0
 // 工場の帳簿係。何をどの順でやるかはAIが決める。ここは、AIが忘れたり数え違えたりすると困ることだけを受け持つ。
 //   やりかけの仕事の一覧（next）／二重投稿の防止（post, done, fail）／お金（spend）／足し算（num, tally）／観測ページ（STATUS.md）

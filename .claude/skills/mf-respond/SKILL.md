@@ -1,6 +1,7 @@
 ---
 name: mf-respond
 description: 事故が起きたときに、事実を確かめ、投稿を直し、必要なら説明を出す。事故のカードが開いているときに使う。
+license: Apache-2.0
 ---
 
 # 対応・発信

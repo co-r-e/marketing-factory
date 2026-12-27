@@ -1,6 +1,7 @@
 ---
 name: mf-record
 description: 1週間の動きを、社外の人が読んでも分かる実績としてまとめる。週に1回使う。
+license: Apache-2.0
 ---
 
 # 実績記録

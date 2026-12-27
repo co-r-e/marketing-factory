@@ -1,6 +1,7 @@
 ---
 name: mf-strategy
 description: 今週試す仮説を決める。週の初めと、採点が終わったあとに使う。
+license: Apache-2.0
 ---
 
 # 戦略

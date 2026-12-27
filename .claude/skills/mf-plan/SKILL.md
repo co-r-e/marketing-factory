@@ -1,6 +1,7 @@
 ---
 name: mf-plan
 description: 仮説を確かめる投稿を企画し、台本を書く。検査済みの投稿が足りないときに使う。
+license: Apache-2.0
 ---
 
 # 企画

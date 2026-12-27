@@ -1,6 +1,7 @@
 ---
 name: mf-improve
 description: 工場そのもの（スキル、brand.md、プログラム）を書き換え、結果を見て戻すか決める。週に1回、事故のあと、答え合わせの日が来た変更があるときに使う。
+license: Apache-2.0
 ---
 
 # 改善

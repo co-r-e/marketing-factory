@@ -1,6 +1,7 @@
 ---
 name: mf-score
 description: 仮説の勝ち負けを決める。週に1回、戦略の前に使う。
+license: Apache-2.0
 ---
 
 # 採点

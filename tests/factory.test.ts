@@ -1,3 +1,5 @@
+// Copyright 2026 CORe Inc.
+// SPDX-License-Identifier: Apache-2.0
 // 実行：node --test
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -486,7 +488,7 @@ test("配る形がそろっている：スキルの名前、参照先、コマ�
   const known = ["next", "new", "set", "post", "done", "fail", "spend", "num", "tally", "log", "sync"];
   for (const name of names) {
     const text = readFileSync(join(base, name, "SKILL.md"), "utf8");
-    assert.match(text, new RegExp(`^---\\nname: ${name}\\ndescription: .{20,}\\n---\\n`));
+    assert.match(text, new RegExp(`^---\\nname: ${name}\\ndescription: .{20,}\\nlicense: Apache-2.0\\n---\\n`));
     assert.ok(agents.includes(`.claude/skills/${name}/SKILL.md`), name);
     for (const [, cmd] of text.matchAll(/node factory\.ts (\w+)/g)) assert.ok(known.includes(cmd), `${name}: ${cmd}`);
   }

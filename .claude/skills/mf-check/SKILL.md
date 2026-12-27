@@ -1,6 +1,7 @@
 ---
 name: mf-check
 description: 公開前の投稿を、法令・権利・規約に照らして見る。制作済みの投稿があるときに使う。
+license: Apache-2.0
 ---
 
 # 検査
