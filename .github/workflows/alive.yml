@@ -1,0 +1,29 @@
+name: alive
+
+# 工場が止まったことに気づくための見張り。止まった工場は、自分では知らせられない
+on:
+  schedule:
+    - cron: "23 0 * * *" # 毎日9時23分（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  alive:
+    runs-on: ubuntu-latest
+    env:
+      HOURS: 36 # 動かす間隔が1日より長いなら、のばす
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          [ -f log.jsonl ] || exit 0                                # まだ動かしていない
+          grep -Eiq '^\s*stop\s*[=:]\s*"?(true|yes|on|1)' human.toml && exit 0 # 人間が止めている
+          idle=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 3600 ))
+          [ "$idle" -ge "$HOURS" ] || exit 0
+          title="工場が止まっています"
+          [ "$(gh issue list --state open --json title --jq "map(select(.title == \"$title\")) | length")" = 0 ] || exit 0
+          gh issue create --title "$title" --body "最後の記録から${idle}時間たっています。定期実行が止まっていないか、GitHubやAIの接続が切れていないかを確かめてください。動き出したら、このIssueは閉じてかまいません。"

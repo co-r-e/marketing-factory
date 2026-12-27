@@ -1,0 +1,3 @@
+# 2つの周回が重なっても、記録は両方とも残す。STATUS.md は次のコマンドで作り直される
+log.jsonl merge=union
+STATUS.md merge=union

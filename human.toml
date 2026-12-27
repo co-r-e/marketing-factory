@@ -1,0 +1,19 @@
+# 人間が決めるのは、このファイルだけ。AIは読むだけ。
+# ここにないこと（誰に、何を、どこへ、いつ、何本）は、すべてAIが自分で決める。
+# site を書いて動かし始めると、投稿や返信も、1件ごとの承認なしで公開される。
+
+stop = false              # true にすると全部止まる。false に戻すまで動かない。スマホからGitHubで変えてもよい
+site = ""                 # 売りたいもののURL（https://…）
+goal = ""                 # いちばん増やしたいもの。空ならAIが決める
+
+day = 0                   # 1日に使ってよい円。0なら、お金のかからない方法だけで進む
+month = 0                 # 1か月に使ってよい円。0なら、1日の上限だけを見る
+paid = ["irukadark", "ads"]   # 使うとお金がかかる接続の名前（一部でよい）。サービスの名前を足す。ここにないものは、上限の対象にならない
+
+timezone = "Asia/Tokyo"
+
+# ブラウザの自動操作を規約で禁じているサイト。MCPなど、公式の接続口から使う
+# X       https://help.x.com/en/rules-and-policies/x-automation
+# YouTube https://www.youtube.com/terms
+# TikTok  https://www.tiktok.com/legal/page/global/terms-of-service/en
+no_browser = ["x.com", "twitter.com", "youtube.com", "tiktok.com"]
