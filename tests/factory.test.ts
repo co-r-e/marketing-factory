@@ -335,6 +335,37 @@ test("持ち主の方針は、毎回いちばん先に見せる", () => {
   assert.match(run(["next"]), /^持ち主の方針.*：「無料」を売りにしない。使ってみて、と誘う\n/);
 });
 
+test("学んだことは、根拠と見直す日があるときだけ残り、毎回見せて、日が来たら見直す", () => {
+  denied(/根拠/, () => run(["new", "lesson", "悩みから入ると開かれる", "due=2027-02-26"]));
+  denied(/見直す/, () => run(["new", "lesson", "悩みから入ると開かれる", "why=12本で2.1倍"]));
+  const id = run(["new", "lesson", "悩みから入ると開かれる", "why=12本で2.1倍", "due=2027-02-26"]).match(/\d{8}-\d{4}-\d+[a-z]{2}/)![0];
+  let out = run(["next"]);
+  assert.match(out, /学んだこと（.*必ず見る）\n・.*【仮】悩みから入ると開かれる（12本で2.1倍）/);
+  assert.doesNotMatch(out, /やりかけの仕事/); // 見直す日までは、仕事として数えない
+  run(["set", id, "sure=確か"]);
+  status();
+  assert.match(get("STATUS.md"), /## 学んだこと\n\n- 【確か】\*\*悩みから入ると開かれる\*\*：12本で2.1倍/);
+  at("2027-02-27T01:00");
+  assert.match(run(["next"]), /やりかけの仕事[^\n]*\n・.*学んだこと「悩みから入ると開かれる」/);
+  run(["done", id, "取り下げ：直近20本では差がない"]);
+  assert.doesNotMatch(run(["next"]), /悩みから入る/);
+});
+
+test("公開から2日目の数字を残し、古い投稿と新しい投稿を公平に比べる", () => {
+  const out = (text: string, hook: string) => { const id = ready(text, "x", [`hook=${hook}`]); run(["post", id]); run(["done", id, "https://x.com/1"]); return id; };
+  const old = out("古い投稿", "悩み"), late = out("測り忘れた投稿", "悩み");
+  at("2026-12-29T10:00"); run(["num", old, "views=100"]); // 1日目はまだ残さない
+  at("2026-12-30T10:00"); run(["num", old, "views=300", "clicks=6"]);
+  at("2026-12-31T10:00"); run(["num", old, "views=400"]); // 最初に取れた2日目の値を守る
+  at("2027-01-10T10:00"); run(["num", old, "views=9000"]); run(["num", late, "views=5000"]);
+  const fresh = out("新しい投稿", "完成品");
+  at("2027-01-12T10:00"); run(["num", fresh, "views=600"]);
+  const row = Object.fromEntries(tally("hook").map((r) => [r.key, r]));
+  assert.equal(row["悩み"].views, 14000);
+  assert.deepEqual([row["悩み"]["2日目の表示（中央値）"], row["悩み"]["2日目を測れた本数"]], [300, 1]);
+  assert.equal(row["完成品"]["2日目の表示（中央値）"], 600); // 累計では負けて見えるが、同じ2日目なら2倍
+});
+
 test("複数行で書かれた理由を、書き換えのときに落とさない", () => {
   put("work/a.md", "---\nkind: task\nstate: open\ntitle: a\nwhy: >\n  1行目：大事\n  2行目\n---\n本文\n");
   run(["set", "a", "note=x"]);

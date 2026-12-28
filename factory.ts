@@ -12,7 +12,7 @@ type Fields = Record<string, string>;
 type Card = { id: string; f: Fields; body: string };
 
 const KINDS: Record<string, string> = {
-  bet: "仮説", post: "投稿", task: "仕事", incident: "事故", change: "自分で変えたこと", guess: "仮に決めたこと", ask: "人間への依頼",
+  bet: "仮説", post: "投稿", task: "仕事", incident: "事故", change: "自分で変えたこと", guess: "仮に決めたこと", ask: "人間への依頼", lesson: "学んだこと",
 };
 const POST: Record<string, string> = {
   idea: "企画済み", draft: "制作済み", checked: "検査済み", posting: "投稿中", posted: "公開済み", dropped: "見送り",
@@ -56,6 +56,7 @@ function sound(kind: string, now: Fields, extra: Fields) {
   if (["posting", "posted"].includes(extra.state)) throw new Denied("投稿は post と done で進めてください。二重に出さないためです。");
   if (extra.state && !known(kind, extra.state)) throw new Denied(`${KINDS[kind]}の state は ${(kind === "post" ? ["idea", "draft", "checked", "dropped"] : ["open", "done"]).join("、")} のどれかです。`);
   if (extra.due && !when(extra.due)) throw new Denied(`due は「2026-12-28 09:00」の形で書いてください（いまは「${extra.due}」）。`);
+  if (kind === "lesson" && !((extra.why || now.why) && (extra.due || now.due))) throw new Denied("学んだことには、根拠（why=…）と、見直す日時（due=…）も要ります。根拠のない思い込みや、古くなった決まりを残さないためです。");
   if (extra.rest && !extra.due && !now.due) throw new Denied("rest には、再開する日時（due=…）も要ります。");
   return extra.due ? { ...extra, due: when(extra.due) } : extra;
 }
@@ -161,7 +162,17 @@ export function spend(yen: number, what: string, card?: string) {
   log("支出", what, { yen, card });
 }
 
+const median = (a: number[]) => { const s = a.toSorted((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+/** 公開から2日目（40〜88時間）の数字を別に残す。1日1回の計測でも、必ず1回は当たる幅にしている。累計のままだと、古い投稿ほど大きく見えて、公平に比べられない。 */
+function count(id: string, f: Fields) {
+  const { f: c } = find(id), age = (Date.parse(now().replace(" ", "T") + "Z") - Date.parse(c.posted_at?.replace(" ", "T") + "Z")) / 36e5;
+  if (age >= 40 && age < 88) for (const k of ["views", "clicks"]) if (f[k] && !c[`day2_${k}`]) f[`day2_${k}`] = f[k];
+  change(id, f);
+}
+
 export function tally(by = "bet", from = "", to = "9999"): Record<string, any>[] {
+  const day2 = new Map<string, number[]>();
   const list = cards().good, rows = new Map<string, Record<string, number>>(), cost: Record<string, number> = {};
   for (const x of logs()) if (x.card && x.yen) cost[x.card] = (cost[x.card] ?? 0) + Number(x.yen);
   for (const c of posts(list)) {
@@ -173,11 +184,13 @@ export function tally(by = "bet", from = "", to = "9999"): Record<string, any>[]
     row.cost += cost[c.id] ?? 0;
     for (const n of NUMBERS) row[n] += Number(c.f[n]) || 0;
     rows.set(key, row);
+    if (c.f.day2_views) day2.set(key, [...(day2.get(key) ?? []), Number(c.f.day2_views)]);
   }
   const rate = (a: number, b: number) => (b ? Number(((a / b) * 100).toFixed(2)) : null);
   return [...rows].map(([key, r]) => ({
     key, title: list.find((c) => c.id === key)?.f.title, ...r,
     "開いた率%": rate(r.clicks, r.views), "最初の1本の率%": rate(r.firsts, r.clicks), 粗利: r.revenue - r.cost,
+    ...(day2.has(key) && { "2日目の表示（中央値）": median(day2.get(key)!), "2日目を測れた本数": day2.get(key)!.length }),
   }));
 }
 
@@ -194,12 +207,14 @@ export function next() {
   const open = good.filter((c) => !DONE.includes(c.f.state));
   // 出す時刻を待つのは検査済みの投稿だけ。企画や制作は、時刻の前に進める
   const later = (c: Card) => c.f.due > at && c.f.kind !== "incident" && (c.f.kind !== "post" || c.f.state === "checked");
-  const work = open.filter((c) => !["bet", "guess", "ask"].includes(c.f.kind));
+  // 学んだことは、見直す日が来たときだけ仕事になる
+  const work = open.filter((c) => !["bet", "guess", "ask"].includes(c.f.kind) && (c.f.kind !== "lesson" || c.f.due <= at));
   const last = logs().reduce<Fields>((all, x) => ({ ...all, [x.who]: x.at }), {});
   if (h.policy) out.push(`持ち主の方針（必ず守る。仮説、投稿、サイトの直しのすべてに効く）：${h.policy}\n`);
   out.push(`いま ${at}　今日使えるお金：あと${room().toLocaleString()}円　目的：${h.goal || "AIが決める（brand.md）"}`);
   if (!parse(read("brand.md"))?.f.name) out.push("", "商材のことがまだ分かりません。先に mf-setup のスキルで brand.md を埋めてください。");
   list("最後にした時刻（間隔は各スキルに書いてある）", [[...new Set([...ROLES, ...Object.keys(last).filter((r) => !["操作", "支出"].includes(r))])].map((r) => `${r} ${last[r] ? short(last[r]) : "まだ"}`).join("、")]);
+  list("学んだこと（仮説、企画、制作の前に必ず見る）", open.filter((c) => c.f.kind === "lesson").map((c) => `${c.id}【${c.f.sure || "仮"}】${c.f.title}（${c.f.why}）`));
   list("形が崩れているカード（先に直す）", broken);
   list("やりかけの仕事（どれからやるかは自分で決める）", work.filter((c) => !later(c)).map(line));
   list("時刻を待っている", work.filter(later).map(line));
@@ -230,6 +245,7 @@ export function status() {
   list("対応中の事故", of("incident", "open").map(why));
   list("休ませている投稿先", resting(good).map(esc));
   list("試している仮説", of("bet", "open").map(why));
+  list("学んだこと", of("lesson", "open").map((c) => `【${esc(c.f.sure || "仮")}】${why(c)}`));
   if (all.length) out.push("", "## 投稿", "", "| 状態 | 投稿先 | 内容 | 時刻 | 再生 | |", "|---|---|---|---|---|---|",
     ...all.reverse().slice(0, 30).map((c) => `| ${c.f.removed ? "下げた" : POST[c.f.state]} | ${esc(c.f.channel)} | ${esc(c.f.title)} | ${short(c.f.posted_at || c.f.due)} | ${esc(c.f.views)} | ${url(c)} |`));
   list("聞かずに仮に決めたこと", of("guess", "open").slice(0, 10).map(why));
@@ -249,7 +265,7 @@ const HELP = `node factory.ts <コマンド>
   fail <番号> <理由>                  投稿の失敗を記録する
   spend <円> <使いみち> [番号]         使う金額を記録する。使う前に実行する
   num <番号> <views=1 …>             投稿の数字を書く。${NUMBERS.join("、")}。公開からの累計
-  tally [bet|channel|id] [から] [まで]  数字をまとめて比べる
+  tally [bet|channel|hook|make|id] [から] [まで]  数字をまとめて比べる
   sync                               ここまでの記録を、GitHubに残す
   log <担当> <したこと> [理由]          判断を残す`;
 
@@ -278,7 +294,7 @@ export function run([cmd, ...a]: string[]): string {
       const f = pairs(a.slice(1)), bad = Object.entries(f).find(([k, v]) => !NUMBERS.includes(k) || !/^-?\d+$/.test(v));
       if (bad) throw new Denied(`「${bad.join("=")}」は書けません。${NUMBERS.join("、")} に整数を入れます。取れない数字は書かないでください。`);
       if (find(a[0]).f.state !== "posted") throw new Denied(`${a[0]} は、まだ公開していません。`);
-      change(a[0], f);
+      count(a[0], f);
       return "記録しました。";
     }
     case "tally": return JSON.stringify(tally(a[0], a[1], a[2]), null, 1);
