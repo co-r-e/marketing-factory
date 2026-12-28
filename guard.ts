@@ -25,7 +25,7 @@ export function human() {
   return {
     // false とはっきり書いてあるとき以外は、止めたいのだと受け取る
     stop: "stop" in f && !/^(false|no|off|0)$/i.test(text("stop")),
-    site: text("site"), goal: text("goal"), timezone: text("timezone") || "Asia/Tokyo",
+    site: text("site"), goal: text("goal"), policy: text("policy"), timezone: text("timezone") || "Asia/Tokyo",
     day: yen("day"), month: yen("month"), paid: list("paid"), noBrowser: list("no_browser"),
   };
 }

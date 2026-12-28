@@ -196,6 +196,7 @@ export function next() {
   const later = (c: Card) => c.f.due > at && c.f.kind !== "incident" && (c.f.kind !== "post" || c.f.state === "checked");
   const work = open.filter((c) => !["bet", "guess", "ask"].includes(c.f.kind));
   const last = logs().reduce<Fields>((all, x) => ({ ...all, [x.who]: x.at }), {});
+  if (h.policy) out.push(`持ち主の方針（必ず守る。仮説、投稿、サイトの直しのすべてに効く）：${h.policy}\n`);
   out.push(`いま ${at}　今日使えるお金：あと${room().toLocaleString()}円　目的：${h.goal || "AIが決める（brand.md）"}`);
   if (!parse(read("brand.md"))?.f.name) out.push("", "商材のことがまだ分かりません。先に mf-setup のスキルで brand.md を埋めてください。");
   list("最後にした時刻（間隔は各スキルに書いてある）", [[...new Set([...ROLES, ...Object.keys(last).filter((r) => !["操作", "支出"].includes(r))])].map((r) => `${r} ${last[r] ? short(last[r]) : "まだ"}`).join("、")]);

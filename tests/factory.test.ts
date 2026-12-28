@@ -329,6 +329,12 @@ test("番人：何手もまとめて渡すブラウザの道具でも、禁止�
   gate("mcp__remote-browser__browser_snapshot", {});
 });
 
+test("持ち主の方針は、毎回いちばん先に見せる", () => {
+  assert.doesNotMatch(run(["next"]), /持ち主の方針/);
+  put("human.toml", HUMAN.replace('goal = ""', 'goal = ""\npolicy = "「無料」を売りにしない。使ってみて、と誘う" # 覚え書き'));
+  assert.match(run(["next"]), /^持ち主の方針.*：「無料」を売りにしない。使ってみて、と誘う\n/);
+});
+
 test("複数行で書かれた理由を、書き換えのときに落とさない", () => {
   put("work/a.md", "---\nkind: task\nstate: open\ntitle: a\nwhy: >\n  1行目：大事\n  2行目\n---\n本文\n");
   run(["set", "a", "note=x"]);
