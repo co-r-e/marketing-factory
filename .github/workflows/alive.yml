@@ -20,7 +20,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: |
           [ -f log.jsonl ] || exit 0                                # まだ動かしていない
           grep -Eiq '^\s*stop\s*[=:]\s*"?(true|yes|on|1)' human.toml && exit 0 # 人間が止めている
