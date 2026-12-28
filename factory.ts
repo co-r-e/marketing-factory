@@ -22,7 +22,7 @@ const ROLES = ["工場長", "調査", "戦略", "企画", "制作", "検査", "�
 const NUMBERS = ["views", "clicks", "signups", "firsts", "paid", "revenue"];
 
 // ---- カード（work/<番号>.md）-------------------------------------------------
-function parse(text: string): { f: Fields; body: string } | null {
+export function parse(text: string): { f: Fields; body: string } | null {
   const m = text.replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!m) return null;
   const f: Fields = {};

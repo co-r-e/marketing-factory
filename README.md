@@ -1,6 +1,6 @@
 # マーケティングファクトリー
 
-> Marketing Factory is a repository template that lets AI agents run marketing end to end: planning, production, posting, measurement and incident response, with no per-post human approval. It is a set of Agent Skills plus three small TypeScript files with zero dependencies. The instructions are written in Japanese.
+> Marketing Factory is a repository template that lets AI agents run marketing end to end: planning, production, posting, measurement and incident response, with no per-post human approval. It is a set of Agent Skills plus four small TypeScript files with zero dependencies. The instructions are written in Japanese.
 
 マーケティングを、AIエージェントに最初から最後まで任せるための「工場」です。
 17の担当が調査、企画、制作、投稿、広告、記事、サイトの改善、計測、採点、事故対応を分担し、承認なしで回り続けます。やり方そのものも、結果を見て自分で書き換えます。
@@ -14,7 +14,8 @@
 
 1. `human.toml` に、売りたいもののURLを入れる。商材の説明や投稿先の設定は、AIがサイトを読んで埋めます。
 2. 投稿に使うサービス（Postizなど）と、動画などを作るサービスを、動かすAIにつなぐ。最初のログインだけは、本人にしかできません。
-3. `STATUS.md` を見る。スマホのGitHubで開けば、そのまま読めます。「人間にしかできないこと」は、済ませるだけでかまいません。次の1周でAIが確かめて閉じます。伝えたいことは、そのカードに書き足してください。
+3. Google AnalyticsとSearch Consoleを、読み取り専用でつなぐ（[手順](.claude/skills/mf-setup/analytics.md)）。あとからでもかまいませんが、つなぐまでは、投稿が登録や売上につながったかが分かりません。
+4. `STATUS.md` を見る。スマホのGitHubで開けば、そのまま読めます。「人間にしかできないこと」は、済ませるだけでかまいません。次の1周でAIが確かめて閉じます。伝えたいことは、そのカードに書き足してください。
 
 | 人間が決める（`human.toml`） | AIが決める（ほかの全部） |
 |---|---|
@@ -56,6 +57,7 @@
 | `brand.md` | 商材、投稿先、使ってよい事実 | AI |
 | `.claude/skills/` | 17の担当の仕事と、導入の手引き（Agent Skills）。`.agents/skills` からも読めます | AI |
 | `factory.ts` | 帳簿係。やりかけの一覧、二重投稿の防止、足し算、`STATUS.md` | AI |
+| `site.ts` | サイトの数字を読む。Google Analyticsから投稿ごとの登録や売上、Search Consoleから検索の言葉。読むだけ | AI |
 | `git.ts` | 記録をその場でGitHubに残す。周回が途中で落ちても、重なっても、二重に出さないため | AI |
 | `guard.ts` | 番人。停止、お金、ブラウザ操作の禁止先だけを見る | 人間だけ |
 | `video/` | コードで描いた動画の、元のプログラム。動画ファイルそのものは残さない | AI |

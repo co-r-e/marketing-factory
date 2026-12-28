@@ -1,6 +1,9 @@
 ---
 name:
 landing:
+ga4:
+gsc:
+events: signups=sign_up, paid=purchase
 ---
 
 # 商材
@@ -35,7 +38,7 @@ AIが `human.toml` の `site` を読んで埋め、結果を見て直してい�
 
 ## 数字の取り方
 
-再生、登録、売上を、どこで見るか。
+再生、登録、売上を、どこで見るか。サイトの数字は、先頭の `ga4` と `gsc` を埋めると `node site.ts` で読める（つなぎ方は `.claude/skills/mf-setup/analytics.md`）。
 
 ## 使ってよい事実
 

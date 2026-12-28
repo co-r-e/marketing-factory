@@ -8,7 +8,7 @@ license: Apache-2.0
 
 **間隔**：1日1回。
 
-1. `node factory.ts next` と `node factory.ts tally` で、いまの状況と数字を見る。
+1. `node factory.ts next` と `node factory.ts tally`、つながっていれば計測が取った `node site.ts` の結果で、いまの状況と数字を見る。
 2. 今日いちばん効くことを1つ決め、`node factory.ts log 工場長 "<決めたこと>" "<数字のどこを見て決めたか>"` で残す。
 3. 必要な仕事を足す。`node factory.ts new task "<すること>" why="<理由>"`。終わりの条件は、カードの本文に書く。
 

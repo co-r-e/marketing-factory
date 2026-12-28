@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // 実行：node --test
 import assert from "node:assert/strict";
+import { createVerify, generateKeyPairSync } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -364,6 +365,64 @@ test("公開から2日目の数字を残し、古い投稿と新しい投稿を�
   assert.equal(row["悩み"].views, 14000);
   assert.deepEqual([row["悩み"]["2日目の表示（中央値）"], row["悩み"]["2日目を測れた本数"]], [300, 1]);
   assert.equal(row["完成品"]["2日目の表示（中央値）"], 600); // 累計では負けて見えるが、同じ2日目なら2倍
+});
+
+test("サイトの数字：GA4とSearch Consoleを読み、投稿ごとの登録をカードに入れる", async () => {
+  const { site } = await import("../site.ts");
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+  const a = ready("登録につながった投稿"), b = ready("つながらなかった投稿"), old = ready("古い投稿");
+  at("2026-11-01T10:00"); run(["post", old]); run(["done", old, "https://x.com/0"]); run(["num", old, "clicks=99"]);
+  at("2026-12-28T10:00"); for (const id of [a, b]) { run(["post", id]); run(["done", id, "https://x.com/1"]); }
+  at("2026-12-30T10:00");
+  await assert.rejects(() => site(), /ga4.*gsc/);
+  put("brand.md", get("brand.md").replace("---\n", "---\nga4: 123456789\ngsc: sc-domain:example.com\nevents: signups=sign_up, firsts=first_video, paid=purchase\n"));
+  await assert.rejects(() => site(), /GOOGLE_KEY がありません/);
+  process.env.GOOGLE_KEY = "{こわれた";
+  await assert.rejects(() => site(), /GOOGLE_KEY を読めません/);
+  process.env.GOOGLE_KEY = Buffer.from(JSON.stringify({ client_email: "mf@example.iam.gserviceaccount.com", private_key: privateKey })).toString("base64");
+  const real = globalThis.fetch, asked: any[] = [];
+  let broken = false;
+  globalThis.fetch = (async (url: string, init: any) => {
+    const reply = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
+    if (url === "https://oauth2.googleapis.com/token") {
+      const [h, p, sig] = init.body.get("assertion").split("."), claim = JSON.parse(Buffer.from(p, "base64url").toString());
+      assert.ok(createVerify("RSA-SHA256").update(`${h}.${p}`).verify(publicKey, sig, "base64url"));
+      assert.equal(claim.aud, url); assert.equal(claim.exp - claim.iat, 3600);
+      assert.doesNotMatch(claim.scope, /(analytics|webmasters)( |$)/); // 読み取り専用の範囲しか頼まない
+      return reply({ access_token: "t" });
+    }
+    assert.equal(init.headers.authorization, "Bearer t");
+    const q = JSON.parse(init.body); asked.push([url, q]);
+    if (url.includes("analyticsdata")) {
+      assert.match(url, /properties\/123456789:runReport$/); assert.equal(q.currencyCode, "JPY");
+      const row = (d: string[], m: number[]) => ({ dimensionValues: d.map((value) => ({ value })), metricValues: m.map((x) => ({ value: String(x) })) });
+      const dims = q.dimensions.map((x: any) => x.name).join();
+      if (dims === "sessionManualAdContent") return reply({ rows: [row([a], [40, 1980.4]), row(["(not set)"], [500, 0]), row([old], [3, 0])] });
+      if (dims === "sessionManualAdContent,eventName") return reply({ rows: [row([a, "sign_up"], [5]), row([a, "purchase"], [1])] });
+      if (dims === "landingPage") return reply({ rows: q.dimensionFilter ? [row(["/"], [5])] : [row(["/pricing"], [80]), row(["/"], [200])] });
+      return reply({ rows: [row(["Organic Social"], [40, 5])] });
+    }
+    assert.equal(url, "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query");
+    if (broken) return reply({ error: { message: "User does not have sufficient permission" } }, 403);
+    const key = (keys: string[], impressions: number, position: number) => ({ keys, clicks: 2, impressions, ctr: 2 / impressions, position });
+    return reply({ rows: q.dimensions.length === 2 ? [key(["https://example.com/a", "動画 AI"], 400, 8.2), key(["https://example.com/b", "社名"], 900, 1.1), key(["https://example.com/c", "珍しい"], 5, 9)] : [key(q.dimensions.map(() => "動画 AI"), 400, 8.2)] });
+  }) as typeof fetch;
+  try {
+    const out: any = await site(28), f = (id: string) => cards().good.find((c) => c.id === id)!.f;
+    assert.deepEqual([f(a).clicks, f(a).signups, f(a).firsts, f(a).paid, f(a).revenue], ["40", "5", "0", "1", "1980"]);
+    assert.deepEqual([f(b).clicks, f(b).signups], ["0", "0"]);
+    assert.equal(f(old).clicks, "99"); // 集計の期間からはみ出す古い投稿は、減らしてしまわないように触らない
+    assert.equal(f(a).day2_clicks, "40");
+    assert.equal(out["数字を書き込んだ投稿"], 2);
+    assert.deepEqual(out["入口のページ"][0], { landingPage: "/", sessions: 200, 登録: 5, "登録の率%": 2.5 });
+    assert.deepEqual(out["あと少しで伸びるページ"].map((x: any) => x.page), ["https://example.com/a"]); // 1位のものと、表示が少なすぎるものは外す
+    assert.deepEqual(asked.filter(([u, q]) => u.includes("webmasters") && !q.dimensions.length).map(([, q]) => [q.startDate, q.endDate]), [["2026-11-30", "2026-12-27"], ["2026-11-02", "2026-11-29"]]);
+    broken = true;
+    const half: any = await site(28);
+    assert.match(half["読めなかったもの"][0], /Search Console：.*403.*sufficient permission/); // 片方がだめでも、もう片方は使える
+    assert.ok(half["入口のページ"]);
+    assert.doesNotMatch(JSON.stringify([out, half]) + get("log.jsonl"), /PRIVATE KEY/);
+  } finally { globalThis.fetch = real; delete process.env.GOOGLE_KEY; }
 });
 
 test("複数行で書かれた理由を、書き換えのときに落とさない", () => {
