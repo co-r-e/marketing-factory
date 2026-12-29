@@ -12,7 +12,7 @@ type Fields = Record<string, string>;
 type Card = { id: string; f: Fields; body: string };
 
 const KINDS: Record<string, string> = {
-  bet: "仮説", post: "投稿", task: "仕事", incident: "事故", change: "自分で変えたこと", guess: "仮に決めたこと", ask: "人間への依頼", lesson: "学んだこと",
+  bet: "仮説", post: "投稿", task: "仕事", incident: "事故", change: "自分で変えたこと", guess: "仮に決めたこと", ask: "人間への依頼", lesson: "学んだこと", link: "つながり",
 };
 const POST: Record<string, string> = {
   idea: "企画済み", draft: "制作済み", checked: "検査済み", posting: "投稿中", posted: "公開済み", dropped: "見送り",
@@ -57,6 +57,7 @@ function sound(kind: string, now: Fields, extra: Fields) {
   if (extra.state && !known(kind, extra.state)) throw new Denied(`${KINDS[kind]}の state は ${(kind === "post" ? ["idea", "draft", "checked", "dropped"] : ["open", "done"]).join("、")} のどれかです。`);
   if (extra.due && !when(extra.due)) throw new Denied(`due は「2026-12-28 09:00」の形で書いてください（いまは「${extra.due}」）。`);
   if (kind === "lesson" && !((extra.why || now.why) && (extra.due || now.due))) throw new Denied("学んだことには、根拠（why=…）と、見直す日時（due=…）も要ります。根拠のない思い込みや、古くなった決まりを残さないためです。");
+  if (kind === "link" && !((extra.use || now.use) && (extra.fallback || now.fallback))) throw new Denied("つながりには、使う担当（use=…）と、切れたときの代わり（fallback=…）も要ります。切れても工場を止めないためです。");
   if (extra.rest && !extra.due && !now.due) throw new Denied("rest には、再開する日時（due=…）も要ります。");
   return extra.due ? { ...extra, due: when(extra.due) } : extra;
 }
@@ -154,6 +155,21 @@ export function fail(id: string, why: string) {
   log("投稿", `失敗（${fails}回目）：${card.f.title}`, { card: id, why });
 }
 
+/** つながりが使えたか。使えなかったら理由を残し、次に使えるまで、代わりのやり方を見せ続ける。 */
+function link(id: string, result: string) {
+  const card = find(id), { bad, bad_at, ...f } = card.f;
+  if (f.kind !== "link") throw new Denied(`${id} は「${KINDS[f.kind]}」です。つながりのカードの番号を指定してください。`);
+  const ok = /^ok$/i.test(result);
+  save({ ...card, f: ok ? { ...f, ok: now() } : { ...f, bad: result, bad_at: bad_at ?? now() } });
+  if (ok === !!bad) log("つながり", `${f.title}：${ok ? "直った" : "使えない"}`, { card: id, ...(!ok && { why: result }) });
+}
+
+/** 切れたもの、もうすぐ切れるもの、3日使えたと確かめていないもの。 */
+const ailing = (list: Card[]) => list.filter((c) => c.f.kind === "link" && c.f.state === "open").flatMap((c) => {
+  const why = c.f.bad ? `${short(c.f.bad_at)}から使えない：${c.f.bad}` : c.f.due && c.f.due < now(72) ? `${short(c.f.due)}に切れる` : !c.f.ok ? "使えるかを、まだ確かめていない" : c.f.ok < now(-72) ? "3日以上、使えたと確かめていない" : "";
+  return why ? [{ c, why }] : [];
+});
+
 // ---- 数える ------------------------------------------------------------------
 export function spend(yen: number, what: string, card?: string) {
   if (!Number.isInteger(yen) || yen < 1) throw new Denied("金額は1円以上の整数で書いてください。");
@@ -208,12 +224,12 @@ export function next() {
   // 出す時刻を待つのは検査済みの投稿だけ。企画や制作は、時刻の前に進める
   const later = (c: Card) => c.f.due > at && c.f.kind !== "incident" && (c.f.kind !== "post" || c.f.state === "checked");
   // 学んだことは、見直す日が来たときだけ仕事になる
-  const work = open.filter((c) => !["bet", "guess", "ask"].includes(c.f.kind) && (c.f.kind !== "lesson" || c.f.due <= at));
+  const work = open.filter((c) => !["bet", "guess", "ask", "link"].includes(c.f.kind) && (c.f.kind !== "lesson" || c.f.due <= at));
   const last = logs().reduce<Fields>((all, x) => ({ ...all, [x.who]: x.at }), {});
   if (h.policy) out.push(`持ち主の方針（必ず守る。仮説、投稿、サイトの直しのすべてに効く）：${h.policy}\n`);
   out.push(`いま ${at}　今日使えるお金：あと${room().toLocaleString()}円　目的：${h.goal || "AIが決める（brand.md）"}`);
   if (!parse(read("brand.md"))?.f.name) out.push("", "商材のことがまだ分かりません。先に mf-setup のスキルで brand.md を埋めてください。");
-  list("最後にした時刻（間隔は各スキルに書いてある）", [[...new Set([...ROLES, ...Object.keys(last).filter((r) => !["操作", "支出"].includes(r))])].map((r) => `${r} ${last[r] ? short(last[r]) : "まだ"}`).join("、")]);
+  list("最後にした時刻（間隔は各スキルに書いてある）", [[...new Set([...ROLES, ...Object.keys(last).filter((r) => !["操作", "支出", "つながり"].includes(r))])].map((r) => `${r} ${last[r] ? short(last[r]) : "まだ"}`).join("、")]);
   list("学んだこと（仮説、企画、制作の前に必ず見る）", open.filter((c) => c.f.kind === "lesson").map((c) => `${c.id}【${c.f.sure || "仮"}】${c.f.title}（${c.f.why}）`));
   list("形が崩れているカード（先に直す）", broken);
   list("やりかけの仕事（どれからやるかは自分で決める）", work.filter((c) => !later(c)).map(line));
@@ -221,6 +237,9 @@ export function next() {
   const today = posts(good).filter((c) => (c.f.posted_at || c.f.posting_at || "").startsWith(at.slice(0, 10)));
   list("今日もう出した本数（1日の本数は brand.md）", Object.entries(Object.groupBy(today, (c) => c.f.channel || "（投稿先なし）")).map(([k, v]) => `${k} ${v!.length}本`));
   list("休ませている投稿先", resting(good));
+  const ill = ailing(good);
+  list("つながりの不調（代わりのやり方で進め、直ったら link <番号> ok）", ill.map(({ c, why }) => `${c.id} ${c.f.title}（${c.f.use}）：${why}。代わり：${c.f.fallback}`));
+  list("使えるつながり", [open.filter((c) => c.f.kind === "link" && !ill.some((x) => x.c === c)).map((c) => `${c.f.title}（${c.f.use}）`).join("、")].filter(Boolean));
   list("試している仮説", open.filter((c) => c.f.kind === "bet").map((c) => `${c.id}「${c.f.title}」`));
   list("人間への依頼（済んでいたら done で閉じる。待たずに、ほかを進める）", open.filter((c) => c.f.kind === "ask").map((c) => `${c.id}「${c.f.title}」`));
   return out.join("\n");
@@ -241,6 +260,7 @@ export function status() {
   const why = (c: Card) => `**${esc(c.f.title)}**${c.f.why ? `：${esc(c.f.why)}` : ""}`;
   const lead = journal.findLast((x) => x.who === "工場長");
   list("人間にしかできないこと", of("ask", "open").reverse().map((c) => `${why(c)}（[カード](work/${encodeURIComponent(c.id)}.md)）`)); // 頼んだ順
+  list("使えなくなっている道具", ailing(good).filter(({ c }) => c.f.bad || c.f.due).map(({ c, why }) => `**${esc(c.f.title)}**：${esc(why)}。いまは「${esc(c.f.fallback)}」で進めています`));
   list("工場長の判断", lead ? [`**${esc(lead.what)}**：${esc(lead.why)}（${short(lead.at)}）`] : []);
   list("対応中の事故", of("incident", "open").map(why));
   list("休ませている投稿先", resting(good).map(esc));
@@ -263,7 +283,8 @@ const HELP = `node factory.ts <コマンド>
   post <番号>                        投稿を始める。出す直前に必ず実行する
   done <番号> <公開URLか結果>          終わりを記録する
   fail <番号> <理由>                  投稿の失敗を記録する
-  spend <円> <使いみち> [番号]         使う金額を記録する。使う前に実行する
+  spend <円> <使いみち> [番号]         使う金額を記録する。使う前に実行する。使いみちが「データ」なら、その日にデータを買う枠になる
+  link <番号> <ok|使えない理由>        つながりが使えたかを残す
   num <番号> <views=1 …>             投稿の数字を書く。${NUMBERS.join("、")}。公開からの累計
   tally [bet|channel|hook|make|id] [から] [まで]  数字をまとめて比べる
   sync                               ここまでの記録を、GitHubに残す
@@ -288,6 +309,7 @@ export function run([cmd, ...a]: string[]): string {
     case "post": need(1); post(a[0]); return `投稿してください。終わったら done ${a[0]} <公開URL>、だめだったら fail ${a[0]} <理由>。`;
     case "done": need(2); done(a[0], a[1]); return "記録しました。";
     case "fail": need(2); fail(a[0], a[1]); return "記録しました。もう一度出すか、別の投稿先に変えるか、休ませるかを決めてください。";
+    case "link": need(2); link(a[0], a[1]); return "記録しました。";
     case "spend": need(2); spend(Number(a[0]), a[1], a[2]); return `記録しました。今日使えるのは、あと${room().toLocaleString()}円です。`;
     case "num": {
       need(2);

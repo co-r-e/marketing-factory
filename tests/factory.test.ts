@@ -160,6 +160,75 @@ test("番人：停止中は外に出さず、手元の作業は通す", () => {
   assert.match(run(["next"]), /停止しています/);
 });
 
+test("番人：1回ごとに買うデータは、今日の枠の中だけ", () => {
+  put("human.toml", HUMAN.replace(/paid = .*/, 'paid = ["irukadark", "treg", "ads", "tiktok-for-business"]'));
+  const call = "mcp__treg__call", buy = (max_cost_usd?: unknown) => gate(call, { id: "dataforseo.keywords", max_cost_usd, body: { keyword: "動画 AI" } });
+  gate("mcp__treg__catalog_search", { query: "検索回数" });
+  gate(call, { id: "treg.web.search:free", body: {} });
+  for (const bad of [undefined, "高い", -1]) denied(/max_cost_usd/, () => buy(bad));
+  denied(/枠が足りません/, () => gate("mcp__Treg__call_read", { id: "a", max_cost_usd: 0.01 })); // 「見る」に見える名前でも、お金はかかる
+  gate("mcp__treg__call_result", { call_id: "1" });
+  denied(/枠が足りません/, () => buy(0.01));
+  run(["spend", "10", "制作"]);
+  denied(/枠が足りません/, () => buy(0.01)); // ほかの使いみちのお金は、データに回らない
+  run(["spend", "5", "データ"]);
+  buy(0.01); buy(0.01); // 2円ずつ
+  denied(/最大2円、残りは1\.00円/, () => buy(0.01));
+  buy(0.005);
+  denied(/枠が足りません/, () => buy(0.0001));
+  gate(call, { id: "x", max_cost_usd: 0 });
+  gate("mcp__irukadark__generate_video", { prompt: "a" }); // 制作の10円の分
+  run(["spend", "5", "データ"]);
+  denied(/1回使うごと/, () => gate("mcp__irukadark__generate_video", { prompt: "a" })); // データの枠で、生成はできない
+  at("2026-12-29T10:00");
+  denied(/枠が足りません/, () => buy(0.001)); // 枠は次の日に持ち越さない
+  for (const command of ["treg call a.b --data '{}'", "npx -y treg call a", "curl -s https://treg.to/call/a.b -d '{}'"]) denied(/MCPの call/, () => gate("Bash", { command }));
+  gate("Bash", { command: "treg catalog get a.b" });
+  put("human.toml", get("human.toml").replace("day = 1000", "day = 0"));
+  denied(/無料のもの/, () => buy(0.001));
+  put("human.toml", get("human.toml").replace("stop = false", "stop = true"));
+  denied(/停止/, () => gate(call, { id: "a:free" }));
+});
+
+test("番人：広告の数字は見られて、変える操作だけお金の記録が要る", () => {
+  put("human.toml", HUMAN.replace(/paid = .*/, 'paid = ["ads", "tiktok-for-business"]'));
+  for (const tool of ["mcp__Meta_Ads__ads_get_campaigns", "mcp__TikTok_for_Business__campaign_get", "mcp__stripe__stripe_api_read"]) gate(tool, {});
+  for (const tool of ["mcp__Meta_Ads__ads_create_campaign", "mcp__TikTok_for_Business__campaign_create", "mcp__Meta_Ads__search_ads_campaign_create"]) denied(/今日の分/, () => gate(tool, { name: "a" }));
+});
+
+test("番人：道具を足せるのは人間だけ", () => {
+  put(".mcp.json", "{}");
+  denied(/人間だけ/, () => gate("Write", { file_path: ".mcp.json" }));
+  for (const command of ["claude mcp add --transport http a https://a.example", "claude mcp add-json a '{}'", "cd . && claude mcp add a -- npx a"]) denied(/人間だけ/, () => gate("Bash", { command }));
+  denied(/読むだけ/, () => gate("Bash", { command: "echo '{}' > .mcp.json" }));
+  for (const command of ["cat .mcp.json", "claude mcp list", "git add .mcp.json"]) gate("Bash", { command });
+});
+
+test("つながり：切れたら代わりを見せ続け、直れば戻る", () => {
+  denied(/fallback/, () => run(["new", "link", "Stripe", "use=計測"]));
+  const id = run(["new", "link", "Stripe", "use=計測,採点", "fallback=Google Analyticsの購入の数"]).match(/\d{8}-\d{4}-\d+[a-z]{2}/)![0];
+  assert.match(run(["next"]), /つながりの不調[\s\S]*Stripe（計測,採点）：使えるかを、まだ確かめていない。代わり：Google/);
+  assert.doesNotMatch(run(["next"]), /やりかけの仕事/); // 仕事の一覧を埋めない
+  run(["link", id, "ok"]);
+  assert.match(run(["next"]), /使えるつながり[\s\S]*Stripe（計測,採点）/);
+  assert.doesNotMatch(run(["next"]), /不調/);
+  at("2026-12-28T12:00"); run(["link", id, "ログインが切れた"]);
+  at("2026-12-28T20:00"); run(["link", id, "ログインが切れた"]);
+  assert.match(run(["next"]), /12\/28 12:00から使えない：ログインが切れた/); // 最初に切れた時刻を保つ
+  assert.equal(logs().filter((x) => x.who === "つながり").length, 1); // 同じ不調を何度も記録しない
+  status(); assert.match(get("STATUS.md"), /使えなくなっている道具[\s\S]*Stripe[\s\S]*Google Analyticsの購入の数/);
+  run(["link", id, "ok"]);
+  assert.doesNotMatch(run(["next"]), /不調/);
+  run(["set", id, "due=2026-12-30 09:00"]);
+  assert.match(run(["next"]), /12\/30 09:00に切れる/);
+  run(["set", id, "due=2027-01-20 09:00"]);
+  at("2027-01-02T10:00");
+  assert.match(run(["next"]), /3日以上/);
+  run(["done", id, "解約した"]);
+  assert.doesNotMatch(run(["next"]), /Stripe/);
+  denied(/つながりのカード/, () => run(["link", ready(), "ok"]));
+});
+
 test("番人：ブラウザ操作が禁止のサイトと、人間のファイルを守る", () => {
   for (const url of ["https://x.com/compose", "studio.youtube.com", "https://www.tiktok.com/upload"])
     denied(/公式の接続口/, () => gate("mcp__claude-in-chrome__navigate", { url }));
@@ -581,7 +650,7 @@ test("配る形がそろっている：スキルの名前、参照先、コマ�
   const base = join(HOME, ".claude/skills"), agents = readFileSync(join(HOME, "AGENTS.md"), "utf8");
   const names = readdirSync(base);
   assert.equal(names.length, 18);
-  const known = ["next", "new", "set", "post", "done", "fail", "spend", "num", "tally", "log", "sync"];
+  const known = ["next", "new", "set", "post", "done", "fail", "spend", "num", "tally", "log", "sync", "link"];
   for (const name of names) {
     const text = readFileSync(join(base, name, "SKILL.md"), "utf8");
     assert.match(text, new RegExp(`^---\\nname: ${name}\\ndescription: .{20,}\\nlicense: Apache-2.0\\n---\\n`));
@@ -589,6 +658,8 @@ test("配る形がそろっている：スキルの名前、参照先、コマ�
     for (const [, cmd] of text.matchAll(/node factory\.ts (\w+)/g)) assert.ok(known.includes(cmd), `${name}: ${cmd}`);
   }
   assert.ok(existsSync(join(HOME, ".agents/skills/mf-setup/types.md")));
+  for (const path of ["README.md", "AGENTS.md", ...names.flatMap((n) => readdirSync(join(base, n)).filter((x) => x.endsWith(".md")).map((x) => join(".claude/skills", n, x)))])
+    for (const [, to] of readFileSync(join(HOME, path), "utf8").matchAll(/\]\((?!https?:|#|mailto:)([^)#]+)\)/g)) assert.ok(existsSync(resolve(HOME, path, "..", to)), `${path} → ${to}`);
 });
 
 test("配ったままの状態で、コマンドがそのまま動く", () => {
